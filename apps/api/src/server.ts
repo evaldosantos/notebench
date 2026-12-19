@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import jwt from "@fastify/jwt";
 import { authRoutes } from "./auth/routes.ts";
+import { chatRoutes } from "./chats/routes.ts";
 
 const app = Fastify({ logger: true });
 
@@ -13,6 +14,7 @@ await app.register(jwt, {
   sign: { expiresIn: "7d" },
 });
 await app.register(authRoutes, { prefix: "/auth" });
+await app.register(chatRoutes, { prefix: "/chats" });
 
 const port = Number(process.env.PORT ?? 3000);
 
