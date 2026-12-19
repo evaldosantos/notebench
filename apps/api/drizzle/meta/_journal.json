@@ -15,6 +15,13 @@
       "when": 1797680657877,
       "tag": "0001_create-users",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797688986750,
+      "tag": "0002_create-chats-and-messages",
+      "breakpoints": true
     }
   ]
 }
