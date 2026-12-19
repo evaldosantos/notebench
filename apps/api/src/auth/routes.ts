@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { eq } from "drizzle-orm";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { requireUser } from "./session.ts";
@@ -10,6 +10,17 @@ type LoginBody = { email: string; password: string };
 type SignupBody = { email: string; name: string; password: string };
 
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
+
+async function startSession(reply: FastifyReply, userId: string) {
+  const token = await reply.jwtSign({ sub: userId });
+  reply.setCookie("token", token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+}
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Body: SignupBody }>(
@@ -44,6 +55,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(409).send({ error: "Email already registered" });
       }
 
+      await startSession(reply, user.id);
       return reply.code(201).send(user);
     },
   );
@@ -70,17 +82,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(401).send({ error: "Invalid email or password" });
       }
 
-      const token = await reply.jwtSign({ sub: user.id });
-
-      return reply
-        .setCookie("token", token, {
-          httpOnly: true,
-          sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
-          path: "/",
-          maxAge: SESSION_MAX_AGE,
-        })
-        .send({ id: user.id, email: user.email, name: user.name });
+      await startSession(reply, user.id);
+      return reply.send({ id: user.id, email: user.email, name: user.name });
     },
   );
 
