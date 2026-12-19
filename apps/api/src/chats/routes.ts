@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 import { requireUser } from "../auth/session.ts";
-import { anthropic, model } from "../claude.ts";
+import { anthropic, model, fastModel } from "../claude.ts";
 import { db } from "../db/client.ts";
 import { chats, messages, type MessageContent } from "../db/schema.ts";
 
@@ -29,6 +29,21 @@ async function findChat(userId: string, chatId: string) {
     .from(chats)
     .where(and(eq(chats.id, chatId), eq(chats.userId, userId)));
   return chat;
+}
+
+async function generateTitle(text: string) {
+  const response = await anthropic.messages.create({
+    model: fastModel,
+    max_tokens: 30,
+    system:
+      "Write a short title, at most six words, for a conversation that starts with the user's message. Reply with the title only, without quotes or trailing punctuation.",
+    messages: [{ role: "user", content: text }],
+  });
+
+  const block = response.content.find(
+    (item): item is Anthropic.Messages.TextBlock => item.type === "text",
+  );
+  return block?.text.trim().slice(0, 80) || null;
 }
 
 export const chatRoutes: FastifyPluginAsync = async (app) => {
@@ -89,12 +104,15 @@ export const chatRoutes: FastifyPluginAsync = async (app) => {
       const sentAt = new Date();
       const userContent: MessageContent = [{ type: "text", text: request.body.text }];
 
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 4096,
-        system: SYSTEM_PROMPT,
-        messages: [...history, { role: "user", content: userContent }],
-      });
+      const [response, title] = await Promise.all([
+        anthropic.messages.create({
+          model,
+          max_tokens: 4096,
+          system: SYSTEM_PROMPT,
+          messages: [...history, { role: "user", content: userContent }],
+        }),
+        chat.title ? null : generateTitle(request.body.text).catch(() => null),
+      ]);
 
       const assistantMessage = await db.transaction(async (tx) => {
         await tx
@@ -109,7 +127,10 @@ export const chatRoutes: FastifyPluginAsync = async (app) => {
             usage: response.usage,
           })
           .returning();
-        await tx.update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, chat.id));
+        await tx
+          .update(chats)
+          .set({ updatedAt: new Date(), ...(title ? { title } : {}) })
+          .where(eq(chats.id, chat.id));
         return inserted;
       });
 
