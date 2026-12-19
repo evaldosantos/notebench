@@ -1,0 +1,8 @@
+{
+  "name": "notebench",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "engines": {
+    "node": ">=22"
+  }
+}
